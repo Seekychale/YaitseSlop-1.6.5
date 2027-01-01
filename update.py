@@ -27,7 +27,7 @@ NOWIN = 0x08000000
 BASE_VERSION = "1.4.0"
 BASE_COMMIT = "7f0b57d71f2e168a7ab8b1d5f05f98673ea21bf7"
 BASE_DIGEST = "d8315e349e95d4f31cf7bc9b30a1c8c73778d9d0db7a3f8f73211710e0b829ce"
-LOG_FILE = os.path.join(ROOT, "update-log.json")
+
 _SSL_CTX = None
 
 
@@ -54,7 +54,7 @@ def _ssl_context() -> ssl.SSLContext:
 
 def _read_log() -> dict:
     try:
-        with open(LOG_FILE, encoding="utf-8") as f:
+        with open(os.path.join(ROOT, "update-log.json"), encoding="utf-8") as f:
             data = json.load(f)
         if isinstance(data, dict):
             return {"fetched_at": float(data.get("fetched_at") or 0),
@@ -74,7 +74,7 @@ def _write_log(data: dict) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=1)
-        os.replace(tmp, LOG_FILE)
+        os.replace(tmp, os.path.join(ROOT, "update-log.json"))
     except OSError:
         pass
     finally:
@@ -133,12 +133,17 @@ def installed() -> bool:
     return os.path.isfile(os.path.join(ROOT, ".venv", "Scripts", "python.exe")) and not os.path.isdir(os.path.join(ROOT, ".git"))
 
 
+def files_for(v):
+    # 1.7.0 вышла из ветки 1.5.2 без отдельного модуля Lumean.
+    return FILES if parse(v) >= (1, 7, 1) or parse(v)[:2] == (1, 6) else FILES - {"lumean.py"}
+
+
 def backup(root: str, target: str) -> None:
     """Снимок установленной версии до замены файлов. Один и тот же код у установщика и автообновления."""
     current = version(root)
     if current == target or current == "0.0.0" or not re.fullmatch(r"\d+\.\d+\.\d+", current):
         return
-    if not all(os.path.isfile(os.path.join(root, p)) for p in FILES):
+    if not all(os.path.isfile(os.path.join(root, p)) for p in files_for(current)):
         return  # неполная старая установка — не затираем хорошую резервную копию
     folder = os.path.join(root, "rollback")
     os.makedirs(folder, exist_ok=True)
@@ -146,7 +151,7 @@ def backup(root: str, target: str) -> None:
     os.close(fd)
     try:
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
-            for rel in sorted(FILES):
+            for rel in sorted(files_for(current)):
                 z.write(os.path.join(root, rel), rel)
         os.replace(tmp, os.path.join(folder, current + ".zip"))
     finally:
@@ -164,7 +169,7 @@ def _archives() -> dict[str, str]:
             continue
         try:
             with zipfile.ZipFile(entry.path) as z:
-                if not FILES.issubset(z.namelist()):
+                if not files_for(entry.name.removeprefix("base-")[:-4]).issubset(z.namelist()):
                     continue
                 v = z.read("version.txt").decode("utf-8-sig").strip()
                 if entry.name.removeprefix("base-") != v + ".zip" or parse(v) >= parse(version()):
@@ -191,10 +196,10 @@ def rollback(target: str) -> None:
     path = _archives().get(target)
     if path:
         with zipfile.ZipFile(path) as z:
-            data = {rel: z.read(rel) for rel in FILES}
+            data = {rel: z.read(rel) for rel in files_for(target)}
     elif target and target == downloadable_rollback():
         data = _github_files(f"https://codeload.github.com/{REPO}/zip/{BASE_COMMIT}")
-        digest = hashlib.sha256(b"".join(hashlib.sha256(data[rel]).digest() for rel in sorted(FILES)))
+        digest = hashlib.sha256(b"".join(hashlib.sha256(data[rel]).digest() for rel in sorted(files_for(target))))
         if digest.hexdigest() != BASE_DIGEST:
             raise ValueError(tr("Копия 1.4.0 не прошла проверку", "Version 1.4.0 failed verification",
                                 "Копія 1.4.0 не пройшла перевірку"))
@@ -208,10 +213,10 @@ def rollback(target: str) -> None:
 def _replace(data: dict[str, bytes], target: str) -> None:
     """Сначала распаковать и проверить весь комплект. При ошибке замены вернуть исходные файлы."""
     from core import tr
-    if set(data) != FILES or data["version.txt"].decode("utf-8-sig").strip() != target:
+    if set(data) != files_for(target) or data["version.txt"].decode("utf-8-sig").strip() != target:
         raise ValueError(tr("Неполный комплект файлов или неверная версия", "Files are missing or the version is incorrect",
                             "Бракує файлів або вказано неправильну версію"))
-    for name in FILES:
+    for name in data:
         if name.endswith(".py"):
             compile(data[name], name, "exec")
     backup(ROOT, target)
@@ -341,7 +346,8 @@ def _github_files(url: str) -> dict[str, bytes]:
 
     with z:
         data = {rel: z.read(name) for rel, name in files.items()}
-    if set(data) != FILES:
+    target = data.get("version.txt", b"").decode("utf-8-sig").strip()
+    if set(data) != files_for(target):
         raise RuntimeError(tr("В архиве обновления не хватает файлов", "The update archive is missing files",
                               "В архіві оновлення бракує файлів"))
     return data
@@ -387,3 +393,25 @@ def restart() -> None:
 
 if __name__ == "__main__" and len(sys.argv) == 4 and sys.argv[1] == "--backup":
     backup(sys.argv[2], sys.argv[3])
+
+# Старый автообновлятор 1.7.0 пропускает новые файлы. Восстанавливаем модуль
+# при первом обращении к озвучке только из проверенной версии релиза.
+def restore_lumean():
+    path = os.path.join(ROOT, "lumean.py")
+    if os.path.isfile(path):
+        return
+    if not installed() or version() != "1.7.1":
+        raise RuntimeError("Не найден lumean.py. Установи полную версию Яйцеслопа.")
+    try:
+        data = _github_files(f"https://codeload.github.com/{REPO}/zip/refs/tags/v1.7.1")["lumean.py"]
+        if hashlib.sha256(data).hexdigest() != "43c08ade4a2a58d239cba714ea6bb791932281c97e571041c7062000f15f9804":
+            raise ValueError("Неверная контрольная сумма lumean.py")
+        with tempfile.NamedTemporaryFile(dir=ROOT, delete=False) as f:
+            f.write(data)
+        try:
+            os.replace(f.name, path)
+        finally:
+            if os.path.exists(f.name):
+                os.remove(f.name)
+    except Exception as exc:
+        raise RuntimeError("Не удалось восстановить lumean.py. Проверь интернет или установи полную версию 1.7.1.") from exc
