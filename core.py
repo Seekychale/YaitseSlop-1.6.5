@@ -26,6 +26,8 @@ DEFAULTS = {
     "bg_start": 100, "bg_end": 110,
     "crossfade_sec": 2.0, "music_tags": {}, "audio_levels": {},
     "paragraph_mode": True,
+    "publish_subfolder": False,
+    "publish_subfolder_name": "Publish",
     "theme": "system",
     "language": "ru",
     "fps": 25,

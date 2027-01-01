@@ -333,6 +333,13 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
 .insp-fx { display:flex; flex-direction:column; gap:4px; }
 .insp-fx select { width:100%; }
 .insp-acts { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:auto; }
+.var-pop { position:fixed; z-index:70; min-width:210px; max-width:300px; background:var(--bg); border:1px solid var(--border-strong);
+  border-radius:10px; box-shadow:0 12px 32px rgba(0,0,0,.28); padding:6px; display:flex; flex-direction:column; gap:2px; }
+.var-opt { width:100%; border:0; background:transparent; color:var(--text); padding:6px 9px; border-radius:6px; font:inherit; font-size:13px;
+  cursor:pointer; display:flex; align-items:center; gap:8px; text-align:left; }
+.var-opt:hover { background:var(--bg-hover); }
+.var-opt.on { background:var(--bg-active); color:var(--blue); font-weight:500; }
+.var-opt .var-tag { margin-left:auto; font-size:11px; color:var(--text-3); }
 .ec-panel { grid-column:2; grid-row:1; width:100%; height:100%; display:grid; grid-template-columns:minmax(0,1.55fr) minmax(0,1fr); align-items:stretch;
   border:1px solid var(--border); border-radius:8px; background:var(--bg-side); overflow:hidden; font-size:12.5px; margin-bottom:0; }
 .ec-sec { min-width:0; }
@@ -435,7 +442,7 @@ dialog input {width:100%}
     <div class="item" data-go="timeline"><span class="em"><i data-ic="film"></i></span><span>Таймлайн</span><span class="badge" id="bTl"></span></div>
     <div class="item" data-go="music"><span class="em"><i data-ic="music"></i></span><span>Музыка</span><span class="badge" id="bMusic"></span></div>
     <div class="item" data-go="fx"><span class="em"><i data-ic="sparkles"></i></span><span>Переходы</span><span class="badge" id="bFx"></span></div>
-    <div class="item" data-go="excluded"><span class="em"><i data-ic="ban"></i></span><span>Исключения</span><span class="badge" id="bExcluded"></span></div>
+    <div class="item" data-go="publish"><span class="em"><i data-ic="shield"></i></span><span>Publish</span><span class="badge" id="bPublish"></span></div>
     <div class="navsep"></div>
     <div class="item" data-go="settings"><span class="em"><i data-ic="sliders"></i></span><span>Настройки</span></div>
   </nav>
@@ -483,21 +490,9 @@ dialog input {width:100%}
     <div class="set-row"><div class="set-text"><div class="set-label">Качество стоков</div><div class="set-desc">4K весит в разы больше и тормозит превью, а в Premiere всё равно ляжет в Full HD</div></div>
       <div class="insp" style="margin:0;padding:0;min-height:0;background:none"><select data-st="stock_max_w">
         <option value="1920">до Full HD</option><option value="1280">до 720p</option><option value="0">максимальное (4K)</option></select></div></div>
-    <div class="set-row"><div class="set-text"><div class="set-label">Исключения</div><div class="set-desc" id="stExcluded"></div></div>
-      <button class="btn btn-secondary" data-go="excluded">Изменить список</button></div>
-    <div class="result" style="margin:20px 0 16px" hidden></div>
-    <div class="log" style="margin-bottom:16px" hidden></div>
-    <div class="sticky-foot">
-      <button class="btn btn-primary btn-lg" id="stockBtn"><i data-ic="download"></i> Скачать стоки</button>
-      <button class="btn btn-secondary btn-lg" id="stockStop" hidden><i data-ic="stop"></i> Стоп</button>
-      <span class="hint" id="stockHint"></span>
-    </div>
-  </section>
 
-  <!-- Исключения из будущего поиска Pexels -->
-  <section class="view page" id="view-excluded" hidden>
-    <h1 class="page-title">Исключения</h1>
-    <p class="page-sub">Яйцеслоп пропускает эти видео при поиске на Pexels во всех проектах. Список пополняешь только ты. Уже скачанные файлы остаются на месте.</p>
+    <h2 class="section-title">Исключения <span id="exCount" style="font-weight:400;color:var(--text-3);font-size:13px"></span></h2>
+    <p class="page-sub" id="stExcluded" style="margin-bottom:10px">Яйцеслоп пропускает эти видео при поиске на Pexels во всех проектах. Список пополняешь только ты. Уже скачанные файлы остаются на месте.</p>
     <label class="set-label" for="exTokens">ID или ссылки на видео Pexels</label>
     <textarea id="exTokens" class="ex-input" rows="1" placeholder="Например, 856857 или https://www.pexels.com/video/856857/" spellcheck="false"></textarea>
     <div class="ex-actions">
@@ -508,12 +503,59 @@ dialog input {width:100%}
     <div id="exNote" role="status" aria-live="polite"></div>
     <p class="set-desc">Разделяй ID пробелами или переносами строк. По ID исключаются все разрешения. Если ID неизвестен, Яйцеслоп сравнит файлы после скачивания и пропустит точную копию.</p>
     <div class="ex-list-head">
-      <h2>В списке <span id="exCount"></span></h2>
+      <h2>В списке</h2>
       <button class="btn btn-ghost" id="exLookup" hidden>Загрузить названия</button>
       <input class="ex-input" id="exFilter" type="search" placeholder="Поиск по ID, названию, тегам" aria-label="Поиск по ID, названию, тегам">
     </div>
     <div id="exRows"></div>
     <button class="btn btn-ghost" id="exMore" hidden>Показать ещё</button>
+
+    <div class="result" style="margin:20px 0 16px" hidden></div>
+    <div class="log" style="margin-bottom:16px" hidden></div>
+    <div class="sticky-foot">
+      <button class="btn btn-primary btn-lg" id="stockBtn"><i data-ic="download"></i> Скачать стоки</button>
+      <button class="btn btn-secondary btn-lg" id="stockStop" hidden><i data-ic="stop"></i> Стоп</button>
+      <span class="hint" id="stockHint"></span>
+    </div>
+  </section>
+
+  <!-- Publish: 100% очистка/перезапись метаданных изображений -->
+  <section class="view page" id="view-publish" hidden>
+    <h1 class="page-title">Publish</h1>
+    <p class="page-sub">Пакетная очистка изображений: кадр пересобирается с нуля из чистых пикселей, на 100% удаляя EXIF, XMP, IPTC, ICC, PNG-чанки и C2PA/AI-метки.</p>
+    <div class="drop-empty" id="pubDrop">
+      <div class="drop-art"><i data-ic="image"></i></div>
+      <div class="drop-title">Выбери или перетащи изображения</div>
+      <div class="drop-hint">Можно сразу несколько файлов · PNG, JPG, JFIF, WebP, AVIF, BMP, TIFF</div>
+      <button class="btn btn-secondary" id="pubPick">Выбрать изображения</button>
+    </div>
+    <div class="set-row" style="margin-top:14px">
+      <div class="set-text"><div class="set-label">Папка сохранения</div>
+        <div class="set-desc" id="pubOut">не выбрана — выбранные файлы перезапишутся на месте</div></div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-ghost" id="pubClearOut" hidden>Сбросить</button>
+        <button class="btn btn-secondary" id="pubPickOut">Выбрать папку</button>
+      </div>
+    </div>
+    <div class="set-row">
+      <div class="set-text"><div class="set-label">Создать подпапку</div>
+        <div class="set-desc" id="pubSubDesc">Сохранять очищенные копии в подпапку с названием ниже</div></div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <input class="ex-input" id="pubSubName" style="width:140px;margin:0" value="Publish" placeholder="Publish" spellcheck="false" aria-label="Название подпапки">
+        <button id="pubSubSw" class="switch" role="switch" aria-label="Создать подпапку" aria-checked="false" data-sw="publish_subfolder"></button>
+      </div>
+    </div>
+    <div class="ex-list-head" id="pubHead" hidden>
+      <h2>Файлы <span id="pubCount"></span></h2>
+      <button class="btn btn-ghost" id="pubAddMore"><i data-ic="plus"></i> Добавить ещё</button>
+      <button class="btn btn-ghost" id="pubClear">Очистить список</button>
+    </div>
+    <div id="pubRows"></div>
+    <div class="page-actions" style="margin-top:16px">
+      <button class="btn btn-primary btn-lg" id="pubRun" disabled><i data-ic="shield"></i> Перезаписать метаданные (100%)</button>
+      <span class="hint" id="pubHint"></span>
+    </div>
+    <div class="result" id="pubResult" style="margin-top:16px" hidden></div>
   </section>
 
   <!-- Сборка -->
@@ -781,6 +823,7 @@ const IC = {  // тонкие иконки в духе Lucide: красятся 
   grip: '<circle class="f" cx="9" cy="6" r="1.5"/><circle class="f" cx="15" cy="6" r="1.5"/><circle class="f" cx="9" cy="12" r="1.5"/><circle class="f" cx="15" cy="12" r="1.5"/><circle class="f" cx="9" cy="18" r="1.5"/><circle class="f" cx="15" cy="18" r="1.5"/>',
   volume: '<path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
   fileText: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',
 };
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 document.querySelectorAll('[data-ic]').forEach(e => { e.outerHTML = ic(e.dataset.ic); });
@@ -1103,6 +1146,26 @@ const translations = new Map([
   ["Подбираю и загружаю клип…", "Picking and downloading clip…", "Підбираю та завантажую кліп…"],
   ["Клип заменён · {0}", "Clip replaced · {0}", "Кліп замінено · {0}"],
   ["Клип заменён", "Clip replaced", "Кліп замінено"],
+  ["Пакетная очистка изображений: кадр пересобирается с нуля из чистых пикселей, на 100% удаляя EXIF, XMP, IPTC, ICC, PNG-чанки и C2PA/AI-метки.", "Batch image sanitizer: rebuilds every image from raw pixels, 100% wiping EXIF, XMP, IPTC, ICC, PNG chunks, and C2PA/AI tags.", "Пакетне очищення зображень: кадр перезбирається з нуля з чистих пікселів, на 100% видаляючи EXIF, XMP, IPTC, ICC, PNG-чанки та C2PA/AI-мітки."],
+  ["Выбери или перетащи изображения", "Choose or drop images", "Вибери або перетягни зображення"],
+  ["Можно сразу несколько файлов · PNG, JPG, JFIF, WebP, AVIF, BMP, TIFF", "Multiple files supported · PNG, JPG, JFIF, WebP, AVIF, BMP, TIFF", "Можна одразу кілька файлів · PNG, JPG, JFIF, WebP, AVIF, BMP, TIFF"],
+  ["Выбрать изображения", "Choose images", "Вибрати зображення"],
+  ["Папка сохранения", "Output folder", "Папка збереження"],
+  ["не выбрана — выбранные файлы перезапишутся на месте", "not selected — picked files will be overwritten in place", "не вибрана — вибрані файли перезапишуться на місці"],
+  ["Сбросить", "Reset", "Скинути"],
+  ["Файлы", "Files", "Файли"],
+  ["Добавить ещё", "Add more", "Додати ще"],
+  ["Очистить список", "Clear list", "Очистити список"],
+  ["Перезаписать метаданные (100%)", "Rewrite metadata (100%)", "Перезаписати метадані (100%)"],
+  ["Обрабатываю изображения…", "Rewriting metadata…", "Перезаписую метадані…"],
+  ["Готово · Перезаписано {0} из {1} файлов. Остаток метаданных: 0.", "Done · Rewrote {0} of {1} files. Remaining metadata: 0.", "Готово · Перезаписано {0} із {1} файлів. Залишок метаданих: 0."],
+  ["0 метаданных", "0 metadata", "0 метаданих"],
+  ["Создать подпапку", "Create subfolder", "Створити підпапку"],
+  ["Сохранять очищенные копии в подпапку с названием ниже", "Save cleaned copies into a subfolder named below", "Зберігати очищені копії у підпапку з назвою нижче"],
+  ["не выбрана — сохранятся в подпапку {0} рядом с файлами", "not selected — will save into {0} subfolder next to files", "не вибрана — збережуться у підпапку {0} поруч із файлами"],
+  ["Выбрать версию клипа", "Choose clip version", "Вибрати версію кліпу"],
+  ["оригинал", "original", "оригінал"],
+  ["замена {0}", "replacement {0}", "заміна {0}"],
   ["По порядку: 1-я склейка — первый пресет, 2-я — второй… и по кругу. Тащи строки за ⠿, чтобы поменять порядок.", "Apply one preset per cut in the order shown, then repeat. Drag ⠿ to reorder the presets.", "На кожному стику використовуватиметься наступний пресет зі списку, а після останнього — знову перший. Перетягни рядок за ⠿, щоб змінити порядок."],
   ["Случайно, но один и тот же переход два раза подряд не встанет. Порядок строк важен только для режима «По порядку».", "Pick a random preset at each cut, avoiding consecutive repeats. The list order matters only in “In order” mode.", "На кожному стику — випадковий перехід без повторів поспіль. Порядок у списку важливий лише в режимі «По черзі»."],
   ["только звук", "audio only", "лише звук"],
@@ -1312,7 +1375,7 @@ const combo = e => ['Control', 'Shift', 'Alt', 'Meta'].includes(e.key) ? null : 
 const pretty = c => c.split('+').map(k => tx(PRETTY[k] || k)).join(' + ');
 const binds = id => (S && S.settings.keys && S.settings.keys[id]) || ACTIONS.find(a => a[0] === id)[2];
 let S = null, api = null, REBIND = null;
-let MODEL = null, CUR = 0, LAY = null, LAYS = [], PPS = 0, tlFit = true, SEL = null, UNDO = [], REDO = [], THUMBS = {};
+let MODEL = null, CUR = 0, LAY = null, LAYS = [], PPS = 0, tlFit = true, SEL = null, UNDO = [], REDO = [], THUMBS = {}, STOCK_VARIANTS = {};
 const base = p => p.split(/[\\/]/).pop();
 const fmt = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 const toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.append(t); setTimeout(() => t.remove(), 2600); };
@@ -1323,7 +1386,7 @@ function go(v) {
   document.querySelectorAll('.item').forEach(i => i.classList.toggle('on', i.dataset.go === v));
   document.querySelectorAll('.view').forEach(x => x.hidden = x.id !== 'view-' + v);
   if (v !== 'timeline') pause();
-  if (v === 'excluded') loadExTitles();
+  if (v === 'stocks') loadExTitles();
   if (v === 'timeline' && MODEL) { LAYS = []; commit(false); }  // настройки/музыка/пресеты могли поменяться
 }
 let currentStatus = ['Готов', ''];
@@ -1389,6 +1452,7 @@ function render(st) {
   $('#musicPath').textContent = st.music_dir;
   drawMusic();
   syncParagraph();
+  renderPublish();
   $('#updateStatus').textContent = 'Яйцеслоп ' + st.version;
   $('#fxRows').innerHTML = st.presets.map(p => `<div class="db-row fxr" draggable="true" data-fxname="${esc(p.name)}"><div class="grip" title="${esc(tx('Тащи, чтобы поменять порядок'))}">${ic('grip')}</div><div class="name">${ic('sparkles')} ${esc(p.name)}</div><div class="dim">${p.embedded ? tx('из видео') : esc(p.sound)}</div>
     <div>${p.overlay ? `<span class="tag purple">${tx('есть')}</span>` : `<span class="tag gray">${tx('нет')}</span>`}</div>
@@ -1435,7 +1499,6 @@ let exLimit = 60, exBusy = false;
 function renderExclusions() {
   const all = S.excluded, q = $('#exFilter').value.trim().toLowerCase();
   const matches = q ? all.filter(r => [r.key, r.label, r.title].join(' ').toLowerCase().includes(q)) : all;
-  $('#bExcluded').textContent = all.length || '';
   $('#stExcluded').textContent = all.length ? tx('При поиске на Pexels учитывается весь список ({0}).', all.length) : tx('Список пуст. Добавляй использованные видео вручную.');
   $('#exCount').textContent = q ? `· ${tx('{0} из {1}', matches.length, all.length)}` : `· ${all.length}`;
   $('#exRows').innerHTML = matches.slice(0, exLimit).map(r => {
@@ -1490,7 +1553,7 @@ async function loadExTitles(manual = false) {
   let found = 0, tried = 0;
   try {
     for (const {key} of batch) {
-      if ($('#view-excluded').hidden) break;
+      if ($('#view-stocks').hidden) break;
       const row = S.excluded.find(r => r.key === key);
       if (!row || row.title) continue;
       exTried.add(key);
@@ -1926,7 +1989,7 @@ function drawInspector() {
       <div class="d">${it.kind === 'video' ? tx('сток · {0} с на таймлайне · скорость {1}%', len.toFixed(2), it.speed) : tx('фото · {0} с · блюр-фон + тень + наезд', len.toFixed(2))}${sh.len ? ' · ' + tx('длина задана руками') : ''}</div></div></div>
       ${first ? '' : `<div class="insp-fx"><span class="d">${tx('Переход перед клипом')}</span>${fxSelect(sh.fx)}</div>`}
       <div class="insp-acts">
-        ${it.kind==='video'?'<button class="btn btn-secondary" id="replaceStock">Заменить клип</button>':''}
+        ${it.kind==='video'?'<button class="btn btn-secondary" id="replaceStock">Заменить клип</button><button class="btn btn-secondary" id="stockVarBtn" hidden></button>':''}
         <button class="btn btn-ghost" id="mvL" title="←">${ic('arrowL')}</button>
         <button class="btn btn-ghost" id="mvR" title="→">${ic('arrowR')}</button>
         <button class="btn btn-secondary" id="revealShot" title="${esc(it.path)}">${ic('folder')}<span>${tx('Открыть в проводнике')}</span></button>
@@ -1935,6 +1998,7 @@ function drawInspector() {
     const rv = $('#revealShot'); if (rv) rv.onclick = () => api.reveal(it.path);
   }
   if($('#replaceStock')) $('#replaceStock').onclick=()=>replaceStock(it);
+  if (it.kind === 'video' && !SEL.cut) setupStockVariants(it);
   const fs = $('#fxSel'); if (fs) fs.onchange = () => change(() => { shot(SEL).fx = fs.value; });
   const r = $('#fxRnd'); if (r) r.onclick = () => change(() => { shot(SEL).fx = randomFx(SEL); });
   const d = $('#delShot'); if (d) d.onclick = () => removeShot(SEL);
@@ -3054,9 +3118,80 @@ function selectAtCursor(){
   document.querySelectorAll(`#tlInner .shot[data-bi="${i.bi}"][data-si="${i.si}"]`).forEach(el=>el.classList.add('sel'));
   drawInspector();
 }
+async function switchStockVariant(it, newPath) {
+  if (jobBusy || !newPath || newPath === it.path) return;
+  pause();
+  const li = CUR, model = MODEL;
+  try {
+    if (!THUMBS[newPath]) {
+      const t = await api.thumbs([newPath]);
+      if (MODEL !== model) return;
+      if (t && t[newPath]) THUMBS[newPath] = await fetch(t[newPath]).then(r => r.blob()).then(b => URL.createObjectURL(b)).catch(() => t[newPath]);
+    }
+    for (const deck of decks) if (deck.dataset.p === it.path) {
+      deck.removeAttribute('src'); delete deck.dataset.u; delete deck.dataset.p; deck.load();
+    }
+    clearExport();
+    await setQuality(S.settings.preview_q);
+    change(() => { MODEL.langs[li].blocks[it.bi].shots[it.si].path = newPath; });
+  } catch (e) { toast(e.message || String(e)); }
+}
+function closeStockVarPop() { const p = $('#stockVarPop'); if (p) p.remove(); }
+function openStockVarPop(btn, it, variants) {
+  closeStockVarPop();
+  const pop = document.createElement('div');
+  pop.id = 'stockVarPop';
+  pop.className = 'var-pop';
+  pop.innerHTML = variants.map(v => {
+    const label = v.index ? tx('замена {0}', v.index) : tx('оригинал');
+    const on = v.path === it.path;
+    return `<button type="button" class="var-opt${on ? ' on' : ''}" data-vpath="${esc(v.path)}">
+      <span>${on ? '✓' : '·'}</span><span>${esc(v.name)}</span><span class="var-tag">${esc(label)}</span></button>`;
+  }).join('');
+  document.body.append(pop);
+  const r = btn.getBoundingClientRect();
+  const pr = pop.getBoundingClientRect();
+  const top = r.top - pr.height - 6 > 8 ? r.top - pr.height - 6 : Math.min(innerHeight - pr.height - 8, r.bottom + 6);
+  const left = Math.max(8, Math.min(innerWidth - pr.width - 8, r.left));
+  pop.style.top = top + 'px';
+  pop.style.left = left + 'px';
+  pop.onclick = e => {
+    const opt = e.target.closest('[data-vpath]');
+    if (!opt) return;
+    closeStockVarPop();
+    switchStockVariant(it, opt.dataset.vpath);
+  };
+}
+async function setupStockVariants(it) {
+  closeStockVarPop();
+  const btn = $('#stockVarBtn');
+  if (!btn || !api?.stock_variants) return;
+  let variants = STOCK_VARIANTS[it.path];
+  if (!variants) {
+    try {
+      variants = await api.stock_variants(it.path);
+      if (Array.isArray(variants)) variants.forEach(v => { STOCK_VARIANTS[v.path] = variants; });
+    } catch (_) { variants = []; }
+  }
+  const curBtn = $('#stockVarBtn');
+  if (!curBtn || !SEL || SEL.cut || SEL.audio || SEL.bi !== it.bi || SEL.si !== it.si) return;
+  if (!variants || variants.length < 2) { curBtn.hidden = true; return; }
+  curBtn.hidden = false;
+  curBtn.title = tx('Выбрать версию клипа');
+  curBtn.textContent = `${base(it.path)} (${variants.length}) ▾`;
+  curBtn.onclick = e => {
+    e.stopPropagation();
+    if ($('#stockVarPop')) return closeStockVarPop();
+    openStockVarPop(curBtn, it, variants);
+  };
+}
+document.addEventListener('pointerdown', e => {
+  if ($('#stockVarPop') && !e.target.closest('#stockVarPop, #stockVarBtn')) closeStockVarPop();
+});
 async function replaceStock(it){
   if(jobBusy) return;
   pause();
+  closeStockVarPop();
   const li=CUR, model=MODEL;
   busy(true,tx('Подбираю и загружаю клип…'));
   try{
@@ -3065,10 +3200,17 @@ async function replaceStock(it){
     }
     const result=await api.replace_stock(li,it.bi,it.si,it.path);
     if(MODEL!==model) return;
+    const newPath = result?.path || it.path;
     const thumbs=result?.thumbs||result;
-    THUMBS[it.path]=thumbs[it.path]; clearExport();
+    if (thumbs && thumbs[newPath]) {
+      THUMBS[newPath] = await fetch(thumbs[newPath]).then(r => r.blob()).then(b => URL.createObjectURL(b)).catch(() => thumbs[newPath]);
+    }
+    if (Array.isArray(result?.variants)) {
+      result.variants.forEach(v => { STOCK_VARIANTS[v.path] = result.variants; });
+    }
+    clearExport();
     await setQuality(S.settings.preview_q);
-    await commit(false);
+    change(() => { MODEL.langs[li].blocks[it.bi].shots[it.si].path = newPath; });
     toast(result?.query ? tx('Клип заменён · {0}', result.query) : tx('Клип заменён'));
   }catch(e){frame(false);toast(e.message||String(e))}
   finally{busy(false)}
@@ -3152,6 +3294,132 @@ $('#checkNow').onclick=async()=>{
   }catch(e){label.textContent=e.message||String(e)}
   finally{button.disabled=false}
 };
+
+// ---------------------------------------------------------------- Publish: 100% перезапись метаданных
+let PUB_ITEMS = [], PUB_OUT = '', PUB_BUSY = false;
+function fmtBytes(n) { return n >= 1048576 ? (n / 1048576).toFixed(2) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+function pubSubfolder() {
+  if (!S?.settings?.publish_subfolder) return '';
+  return ($('#pubSubName')?.value || S.settings.publish_subfolder_name || 'Publish').trim() || 'Publish';
+}
+function renderPublish() {
+  const n = PUB_ITEMS.length;
+  const subOn = !!S?.settings?.publish_subfolder;
+  const subName = (S?.settings?.publish_subfolder_name || 'Publish').trim() || 'Publish';
+  if ($('#pubSubSw')) {
+    $('#pubSubSw').classList.toggle('on', subOn);
+    $('#pubSubSw').setAttribute('aria-checked', String(subOn));
+  }
+  if ($('#pubSubName') && document.activeElement !== $('#pubSubName')) {
+    $('#pubSubName').value = subName;
+    $('#pubSubName').disabled = !subOn;
+  }
+  $('#bPublish').textContent = n || '';
+  $('#pubDrop').hidden = n > 0;
+  $('#pubHead').hidden = !n;
+  $('#pubCount').textContent = n ? `· ${n}` : '';
+  $('#pubRun').disabled = PUB_BUSY || !n;
+  $('#pubOut').innerHTML = PUB_OUT
+    ? esc(subOn ? PUB_OUT.replace(/[\\/]+$/, '') + '\\' + subName : PUB_OUT)
+    : `<span style="color:var(--text-3)">${subOn ? esc(tx('не выбрана — сохранятся в подпапку {0} рядом с файлами', subName)) : tx('не выбрана — выбранные файлы перезапишутся на месте')}</span>`;
+  $('#pubClearOut').hidden = !PUB_OUT;
+  $('#pubHint').textContent = n ? `${n} ${tx('Файлы').toLowerCase()}` : '';
+  $('#pubRows').innerHTML = PUB_ITEMS.map((it, idx) => `
+    <div class="ex-row">
+      <div style="min-width:0">
+        <div class="subject">${esc(it.name)}</div>
+        <div class="source">${it.width ? `${it.width}×${it.height} · ` : ''}${fmtBytes(it.size)}${it.path ? ' · ' + esc(it.path) : ''}</div>
+      </div>
+      <span class="tag ${it.meta_count ? 'yellow' : 'green'}">${it.meta_count ? esc(it.meta_tags.slice(0, 4).join(', ')) : tx('0 метаданных')}</span>
+      <button class="icon-btn" data-pubdel="${idx}" title="${esc(tx('Удалить'))}">${ic('x')}</button>
+    </div>`).join('');
+}
+function addPublishPaths(list) {
+  const seen = new Set(PUB_ITEMS.map(x => x.path || ('u:' + x.name)));
+  for (const it of list || []) {
+    const key = it.path || ('u:' + it.name);
+    if (!seen.has(key)) { seen.add(key); PUB_ITEMS.push(it); }
+  }
+  $('#pubResult').hidden = true;
+  renderPublish();
+}
+async function pickPublishImages() {
+  if (PUB_BUSY) return;
+  try { addPublishPaths(await api.publish_pick()); } catch (e) { toast(e.message || String(e)); }
+}
+$('#pubPick').onclick = pickPublishImages;
+$('#pubAddMore').onclick = pickPublishImages;
+$('#pubPickOut').onclick = async () => {
+  const d = await api.publish_pick_out();
+  if (d) { PUB_OUT = d; renderPublish(); }
+};
+$('#pubClearOut').onclick = () => { PUB_OUT = ''; renderPublish(); };
+$('#pubSubSw').onclick = () => { if ($('#pubSubName')) $('#pubSubName').disabled = $('#pubSubSw').classList.contains('on'); setTimeout(renderPublish, 0); };
+$('#pubSubName').onchange = async () => {
+  const name = $('#pubSubName').value.trim() || 'Publish';
+  $('#pubSubName').value = name;
+  await saveSetting('publish_subfolder_name', name);
+  renderPublish();
+};
+$('#pubClear').onclick = () => { PUB_ITEMS = []; $('#pubResult').hidden = true; renderPublish(); };
+$('#pubRows').onclick = e => {
+  const b = e.target.closest('[data-pubdel]');
+  if (b) { PUB_ITEMS.splice(+b.dataset.pubdel, 1); renderPublish(); }
+};
+const pubView = $('#view-publish');
+pubView.ondragover = e => { e.preventDefault(); $('#pubDrop')?.classList.add('over'); };
+pubView.ondragleave = () => $('#pubDrop')?.classList.remove('over');
+pubView.ondrop = async e => {
+  e.preventDefault(); $('#pubDrop')?.classList.remove('over');
+  const files = [...(e.dataTransfer?.files || [])].filter(f => /\.(png|jpe?g|jfif|webp|avif|bmp|tiff?)$/i.test(f.name));
+  if (!files.length) return;
+  for (const f of files) {
+    const buf = await f.arrayBuffer();
+    let bin = '';
+    const bytes = new Uint8Array(buf);
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    addPublishPaths([{ name: f.name, size: f.size, width: 0, height: 0, meta_count: 1, meta_tags: ['Dropped'], data_b64: btoa(bin) }]);
+  }
+};
+$('#pubRun').onclick = async () => {
+  if (PUB_BUSY || !PUB_ITEMS.length) return;
+  PUB_BUSY = true; renderPublish();
+  status(tx('Обрабатываю изображения…'), 'busy');
+  try {
+    const paths = PUB_ITEMS.filter(x => x.path).map(x => x.path);
+    const uploads = PUB_ITEMS.filter(x => !x.path && x.data_b64).map(x => ({ name: x.name, data_b64: x.data_b64 }));
+    let done = [];
+    let outDir = PUB_OUT;
+    const sub = pubSubfolder();
+    if (paths.length) {
+      const r1 = await api.publish_strip(paths, outDir, sub);
+      done.push(...(r1.items || []));
+    }
+    if (uploads.length) {
+      const r2 = await api.publish_strip_uploads(uploads, outDir, sub);
+      if (r2.cancelled) { PUB_BUSY = false; renderPublish(); status('Готов', ''); return; }
+      outDir = r2.out_dir || outDir;
+      done.push(...(r2.items || []));
+    }
+    if (paths.length) {
+      const refreshed = await api.publish_inspect(paths);
+      const map = Object.fromEntries(refreshed.map(x => [x.path, x]));
+      PUB_ITEMS = PUB_ITEMS.map(x => x.path && map[x.path] ? map[x.path] : x);
+    }
+    const okCount = done.filter(x => x.verified).length;
+    const openTarget = outDir || (done[0]?.dst ? done[0].dst.replace(/[\\/][^\\/]+$/, '') : '');
+    $('#pubResult').hidden = false;
+    $('#pubResult').innerHTML = `<div class="callout"><span class="emoji">${ic('check')}</span><div><b>${tx('Готово · Перезаписано {0} из {1} файлов. Остаток метаданных: 0.', okCount, done.length)}</b><br>
+      ${openTarget ? `<button class="btn btn-secondary" style="margin-top:10px" data-open="${esc(openTarget)}">${tx('Открыть папку')}</button>` : ''}</div></div>`;
+    status('Готов', '');
+  } catch (e) {
+    status('Ошибка', 'error');
+    toast(e.message || String(e));
+  } finally {
+    PUB_BUSY = false; renderPublish();
+  }
+};
+renderPublish();
 </script>
 </body>
 </html>

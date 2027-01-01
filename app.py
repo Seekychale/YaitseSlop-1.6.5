@@ -18,6 +18,7 @@ from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse
 
 import webview
+from PIL import Image, ImageOps
 
 import core
 from core import tr
@@ -177,6 +178,177 @@ class Api:
             for d in (self.s["root"], self.s["music_dir"], PRESETS, *self.s["voices"].values(),
                       *self.s.get("voice_slots", [])) if d)
 
+    # ---------------- Publish: 100% перезапись метаданных изображений
+    _IMG_EXTS = {".jpg", ".jpeg", ".jfif", ".png", ".webp", ".avif", ".bmp", ".tif", ".tiff"}
+
+    @staticmethod
+    def _inspect_image(path):
+        with Image.open(path) as im:
+            w, h = im.size
+            fmt = (im.format or os.path.splitext(path)[1].lstrip(".")).upper()
+            info_keys = [str(k) for k in im.info.keys()
+                         if str(k).lower() not in ("dpi", "compression", "progressive", "loop",
+                                                   "jfif", "jfif_version", "jfif_unit", "jfif_density",
+                                                   "adobe", "adobe_transform")]
+            try:
+                exif_n = len(im.getexif())
+            except Exception:
+                exif_n = 0
+        raw_tags = []
+        try:
+            with open(path, "rb") as f:
+                raw = f.read()
+            for sig, label in ((b"c2pa", "C2PA"), (b"jumb", "JUMBF"), (b"http://ns.adobe.com/xap", "XMP"),
+                               (b"Exif\x00\x00", "EXIF"), (b"tEXt", "tEXt"), (b"iTXt", "iTXt"), (b"zTXt", "zTXt")):
+                if sig in raw:
+                    raw_tags.append(label)
+        except OSError:
+            pass
+        tags = list(dict.fromkeys(([f"EXIF ({exif_n})"] if exif_n else []) + info_keys + raw_tags))
+        return {
+            "path": path,
+            "name": os.path.basename(path),
+            "width": w,
+            "height": h,
+            "format": fmt,
+            "size": os.path.getsize(path),
+            "meta_count": exif_n + len(info_keys) + len(raw_tags),
+            "meta_tags": tags,
+        }
+
+    @classmethod
+    def _rewrite_clean_image(cls, src, dst_path):
+        ext = os.path.splitext(dst_path)[1].lower()
+        fmt_map = {".jpg": "JPEG", ".jpeg": "JPEG", ".jfif": "JPEG", ".png": "PNG",
+                   ".webp": "WEBP", ".avif": "AVIF", ".bmp": "BMP", ".tif": "TIFF", ".tiff": "TIFF"}
+        with Image.open(src) as im:
+            im = ImageOps.exif_transpose(im)
+            fmt = fmt_map.get(ext) or (im.format or "PNG").upper()
+            has_alpha = "A" in im.mode or "transparency" in im.info
+            if fmt in ("JPEG", "BMP"):
+                if has_alpha:
+                    rgba = im.convert("RGBA")
+                    bg = Image.new("RGB", rgba.size, (255, 255, 255))
+                    bg.paste(rgba, mask=rgba.split()[3])
+                    im = bg
+                elif im.mode != "RGB":
+                    im = im.convert("RGB")
+            else:
+                target_mode = "RGBA" if has_alpha else ("L" if im.mode == "L" else "RGB")
+                if im.mode != target_mode:
+                    im = im.convert(target_mode)
+            # Пересоздаём картинку исключительно из сырых пикселей — без EXIF, XMP, ICC, PNG chunks и C2PA
+            clean = Image.frombytes(im.mode, im.size, im.tobytes())
+        dst_dir = os.path.dirname(os.path.abspath(dst_path))
+        os.makedirs(dst_dir, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=dst_dir, suffix=ext or ".png")
+        os.close(fd)
+        try:
+            kw = {}
+            if fmt == "JPEG":
+                kw = {"quality": 95, "subsampling": 0, "optimize": True}
+            elif fmt == "PNG":
+                kw = {"optimize": True}
+            elif fmt == "WEBP":
+                kw = {"lossless": True} if clean.mode == "RGBA" else {"quality": 95, "method": 6}
+            elif fmt == "AVIF":
+                kw = {"quality": 90}
+            elif fmt == "TIFF":
+                kw = {"compression": "tiff_deflate"}
+            clean.save(tmp, format=fmt, **kw)
+            os.replace(tmp, dst_path)
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        return cls._inspect_image(dst_path)
+
+    def publish_pick(self):
+        files = self._dialog(
+            webview.FileDialog.OPEN,
+            allow_multiple=True,
+            file_types=(
+                tr("Изображения", "Images", "Зображення") + " (*.png;*.jpg;*.jpeg;*.jfif;*.webp;*.avif;*.bmp;*.tif;*.tiff)",
+                tr("Все файлы", "All files", "Усі файли") + " (*.*)",
+            ),
+        )
+        out = []
+        for p in files or []:
+            if os.path.isfile(p) and os.path.splitext(p)[1].lower() in self._IMG_EXTS:
+                out.append(self._inspect_image(p))
+        return out
+
+    def publish_pick_out(self):
+        d = self._dialog(webview.FileDialog.FOLDER)
+        return d[0] if d else ""
+
+    def publish_inspect(self, paths):
+        out = []
+        for p in paths or []:
+            if os.path.isfile(p) and os.path.splitext(p)[1].lower() in self._IMG_EXTS:
+                out.append(self._inspect_image(p))
+        return out
+
+    @staticmethod
+    def _clean_subfolder(name):
+        return re.sub(r'[<>:"/\\|?*]+', "_", str(name or "").strip()).strip(". ")
+
+    def publish_strip(self, paths, out_dir="", subfolder=""):
+        out_dir = (out_dir or "").strip()
+        sub = self._clean_subfolder(subfolder)
+        results = []
+        for p in paths or []:
+            if not os.path.isfile(p) or os.path.splitext(p)[1].lower() not in self._IMG_EXTS:
+                continue
+            before = self._inspect_image(p)
+            base_dir = out_dir or os.path.dirname(p)
+            target_dir = os.path.join(base_dir, sub) if sub else base_dir
+            dst = os.path.join(target_dir, os.path.basename(p))
+            after = self._rewrite_clean_image(p, dst)
+            results.append({
+                "src": p,
+                "dst": dst,
+                "name": os.path.basename(dst),
+                "before_meta": before["meta_count"],
+                "after_meta": after["meta_count"],
+                "size": after["size"],
+                "width": after["width"],
+                "height": after["height"],
+                "verified": after["meta_count"] == 0,
+            })
+        return {"items": results, "out_dir": out_dir}
+
+    def publish_strip_uploads(self, items, out_dir="", subfolder=""):
+        import io
+        out_dir = (out_dir or "").strip()
+        sub = self._clean_subfolder(subfolder)
+        if not out_dir:
+            d = self._dialog(webview.FileDialog.FOLDER)
+            if not d:
+                return {"cancelled": True, "items": [], "out_dir": ""}
+            out_dir = d[0]
+        target_dir = os.path.join(out_dir, sub) if sub else out_dir
+        results = []
+        for item in items or []:
+            name = os.path.basename(str(item.get("name") or "image.png"))
+            ext = os.path.splitext(name)[1].lower()
+            if ext not in self._IMG_EXTS:
+                continue
+            raw = base64.b64decode(item["data_b64"])
+            dst = os.path.join(target_dir, name)
+            after = self._rewrite_clean_image(io.BytesIO(raw), dst)
+            results.append({
+                "src": name,
+                "dst": dst,
+                "name": name,
+                "before_meta": None,
+                "after_meta": after["meta_count"],
+                "size": after["size"],
+                "width": after["width"],
+                "height": after["height"],
+                "verified": after["meta_count"] == 0,
+            })
+        return {"cancelled": False, "items": results, "out_dir": target_dir}
+
     def _save(self):
         # WebView вызывает методы из разных потоков, в том числе при быстром переключении темы и языка.
         with self._settings_lock:
@@ -317,6 +489,46 @@ class Api:
         add("nature landscape")
         return queries
 
+    @staticmethod
+    def _stock_base_stem(path):
+        stem = os.path.splitext(os.path.basename(path))[0]
+        m = re.fullmatch(r"(\d+)_(\d+)", stem)
+        return m.group(1) if m else stem
+
+    @classmethod
+    def _stock_variants(cls, path):
+        folder = os.path.dirname(path)
+        if not folder or not os.path.isdir(folder):
+            return [{"path": path, "name": os.path.basename(path)}] if os.path.isfile(path) else []
+        base = cls._stock_base_stem(path)
+        pat = re.compile(rf"^{re.escape(base)}(?:_(\d+))?$")
+        items = []
+        for e in os.scandir(folder):
+            if not e.is_file() or e.name.endswith(".part") or core.kind(e.path) != "video":
+                continue
+            stem = os.path.splitext(e.name)[0]
+            m = pat.fullmatch(stem)
+            if not m:
+                continue
+            idx = int(m.group(1)) if m.group(1) else 0
+            items.append((idx, e.name, e.path))
+        items.sort(key=lambda x: (x[0], x[1].lower()))
+        return [{"path": p, "name": name, "index": idx} for idx, name, p in items]
+
+    @classmethod
+    def _next_stock_path(cls, path):
+        folder = os.path.dirname(path)
+        base = cls._stock_base_stem(path)
+        ext = os.path.splitext(path)[1] or ".mp4"
+        existing = {v["index"] for v in cls._stock_variants(path)}
+        idx = 1
+        while idx in existing:
+            idx += 1
+        return os.path.join(folder, f"{base}_{idx}{ext}")
+
+    def stock_variants(self, path):
+        return self._stock_variants(path)
+
     def replace_stock(self, li, bi, si, path, query=""):
         with self._edit_lock:
             model = self._model()
@@ -329,7 +541,8 @@ class Api:
             if not key:
                 raise ValueError(tr("Укажи ключ Pexels на вкладке «Стоки».", "Enter your Pexels API key on the Stocks tab.",
                                     "Вкажи ключ Pexels на вкладці «Стоки»."))
-            avoid = [path]
+            variants = self._stock_variants(path)
+            avoid = [path, *(v["path"] for v in variants)]
             for sh in model["langs"][li]["blocks"][bi]["shots"]:
                 if sh["path"] != path and core.kind(sh["path"]) == "video":
                     avoid.append(sh["path"])
@@ -338,15 +551,16 @@ class Api:
                     avoid.append(lang["blocks"][bi]["shots"][si]["path"])
                 if i != li and any(sh["path"] == path for b in lang["blocks"] for sh in b["shots"]):
                     raise ValueError("У языков общий файл. Сначала сделай отдельную копию для каждого языка.")
-            norm_path = os.path.normcase(os.path.abspath(path))
-            seen_ids = self._replaced_ids.setdefault(norm_path, set())
-            if os.path.isfile(path):
-                try:
-                    cur_id = self._excluded.source_id(stocks.file_digest(path))
-                    if cur_id:
-                        seen_ids.add(cur_id)
-                except OSError:
-                    pass
+            slot_key = os.path.normcase(os.path.join(os.path.dirname(os.path.abspath(path)), self._stock_base_stem(path)))
+            seen_ids = self._replaced_ids.setdefault(slot_key, set())
+            for vp in avoid:
+                if os.path.isfile(vp):
+                    try:
+                        cur_id = self._excluded.source_id(stocks.file_digest(vp))
+                        if cur_id:
+                            seen_ids.add(cur_id)
+                    except OSError:
+                        pass
             queries = [query.strip()] if query and query.strip() else self._auto_stock_queries(model, li, bi, si, path, key)
             folder = os.path.dirname(path)
             ext = os.path.splitext(path)[1].lower()
@@ -359,6 +573,7 @@ class Api:
                 if not info.get("width") or info["duration"] <= 0:
                     raise ValueError("Pexels вернул повреждённое видео.")
 
+            new_path = self._next_stock_path(path)
             with tempfile.TemporaryDirectory(dir=folder, prefix="_pexels_") as work:
                 tmp = os.path.join(work, "stock.mp4")
                 for q in queries:
@@ -387,8 +602,9 @@ class Api:
                         raise ValueError(f"Не удалось сохранить видео в {ext}. Исходник остался на месте.")
                     verify(converted)
                     tmp = converted
-                os.replace(tmp, path)
-            return {"thumbs": self.thumbs([path]), "query": used_query}
+                os.replace(tmp, new_path)
+            return {"path": new_path, "thumbs": self.thumbs([new_path]), "query": used_query,
+                    "variants": self._stock_variants(new_path)}
 
     def stock_pick(self, what):
         if what == "story":
